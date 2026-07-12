@@ -1,0 +1,21 @@
+package com.example.data.repository
+
+import com.example.data.local.RecommendationDao
+import com.example.data.local.SavedRecommendation
+import kotlinx.coroutines.flow.Flow
+
+class RecommendationRepository(private val recommendationDao: RecommendationDao) {
+    val allRecommendations: Flow<List<SavedRecommendation>> = recommendationDao.getAllRecommendations()
+
+    suspend fun insertRecommendation(recommendation: SavedRecommendation): Long {
+        return recommendationDao.insertRecommendation(recommendation)
+    }
+
+    suspend fun deleteRecommendationById(id: Int) {
+        recommendationDao.deleteRecommendationById(id)
+    }
+
+    suspend fun getRecommendationById(id: Int): SavedRecommendation? {
+        return recommendationDao.getRecommendationById(id)
+    }
+}

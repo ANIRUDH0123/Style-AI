@@ -1,0 +1,35 @@
+package com.example.data.models
+
+import com.squareup.moshi.JsonClass
+
+@JsonClass(generateAdapter = true)
+data class UserAnswers(
+    val gender: String = "",
+    val hairType: String = "",
+    val hairLength: String = "",
+    val lifestyle: String = "",
+    val preferredStyle: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class HaircutOption(
+    val name: String,
+    val description: String,
+    val whyItSuits: String,
+    val maintenanceLevel: String,
+    val stylingTips: String
+)
+
+@JsonClass(generateAdapter = true)
+data class AiRecommendationResponse(
+    val faceShape: String,
+    val hairTexture: String,
+    val hairDensity: String,
+    val hairlineCharacteristics: String,
+    val suitableStyles: List<HaircutOption>,
+    val stylesToAvoid: List<String>,
+    val overallMaintenance: String,
+    val generalStylingTips: String,
+    val isImageClearAndValid: Boolean? = true,
+    val invalidImageReason: String? = null
+)

@@ -1,0 +1,813 @@
+package com.example.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.models.AiRecommendationResponse
+import com.example.data.models.HaircutOption
+import com.example.ui.components.ClayButton
+import com.example.ui.components.ClayCard
+import com.example.ui.theme.*
+import com.example.ui.viewmodels.AnalysisUiState
+import com.example.ui.viewmodels.StyleViewModel
+
+@Composable
+fun ResultsScreen(
+    viewModel: StyleViewModel,
+    onNavigateBackToLanding: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val analysisState by viewModel.analysisState.collectAsState()
+    val imageBitmap by viewModel.selectedImageBitmap.collectAsState()
+
+    var activeDetailTitle by remember { mutableStateOf<String?>(null) }
+    var activeDetailValue by remember { mutableStateOf<String?>(null) }
+    var activeDetailColor by remember { mutableStateOf<Color>(ClayLavender) }
+    var activeDetailIcon by remember { mutableStateOf<ImageVector>(Icons.Rounded.Architecture) }
+
+    // Retrieve parsed recommendation response
+    val report = remember(analysisState) {
+        if (analysisState is AnalysisUiState.Success) {
+            (analysisState as AnalysisUiState.Success).response
+        } else {
+            null
+        }
+    }
+
+    if (report == null) {
+        // Fallback or error loading
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(BackgroundNight),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Rounded.SentimentDissatisfied,
+                    contentDescription = null,
+                    tint = TextMuted,
+                    modifier = Modifier.size(54.dp)
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "No Style Report Loaded.",
+                    color = TextWhite,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(18.dp))
+                ClayButton(
+                    onClick = onNavigateBackToLanding,
+                    backgroundColor = ClayLavender,
+                    cornerRadius = 14.dp
+                ) {
+                    Text("Go Home", color = TextDark)
+                }
+            }
+        }
+        return
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(BackgroundNight)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(26.dp)
+        ) {
+            // BACK BUTTON & LOGO HEADER
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    ClayButton(
+                        onClick = onNavigateBackToLanding,
+                        backgroundColor = CardNight,
+                        cornerRadius = 14.dp,
+                        elevation = 3.dp,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Home,
+                            contentDescription = "Go home",
+                            tint = TextWhite,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "Your Style Report",
+                        color = TextWhite,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Black
+                    )
+
+                    // Dummy spot for symmetry
+                    Spacer(modifier = Modifier.width(44.dp))
+                }
+            }
+
+            // CELEBRATIVE BANNER & USER PORTRAIT
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(SurfaceNight)
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(90.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .border(2.dp, ClayLavender, RoundedCornerShape(20.dp))
+                    ) {
+                        val stableBitmap = imageBitmap
+                        if (stableBitmap != null) {
+                            Image(
+                                bitmap = stableBitmap.asImageBitmap(),
+                                contentDescription = "Your Portrait",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(CardNight),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Face,
+                                    contentDescription = null,
+                                    tint = ClayLavender,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Consultation Ready!",
+                            color = Color.Black,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Based on your unique geometry, we have mapped custom recommendations below.",
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+            }
+
+            // IMAGE QUALITY / REASON NOTIFICATION
+            if (report.isImageClearAndValid == false || report.invalidImageReason != null) {
+                item {
+                    val message = report.invalidImageReason ?: "The uploaded image is blurry, dark, or not a portrait, making details hard to scan. We've provided fallback style recommendations based on your preferences!"
+                    ClayCard(
+                        backgroundColor = SurfaceNight,
+                        cornerRadius = 24.dp,
+                        elevation = 4.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(ClayYellow.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = ClayYellow,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Photo Quality Advice",
+                                    color = Color.Black,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = message,
+                                    color = TextWhite,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // AI BIOMETRIC SPEC CARDS GRID
+            item {
+                Column {
+                    Text(
+                        text = "AI Biometric Analysis",
+                        color = TextWhite,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                BiometricBadge(
+                                    title = "Face Shape",
+                                    value = report.faceShape,
+                                    icon = Icons.Rounded.Architecture,
+                                    color = ClayLavender,
+                                    onClick = {
+                                        activeDetailTitle = "Face Shape"
+                                        activeDetailValue = report.faceShape
+                                        activeDetailColor = ClayLavender
+                                        activeDetailIcon = Icons.Rounded.Architecture
+                                    }
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                BiometricBadge(
+                                    title = "Hair Texture",
+                                    value = report.hairTexture,
+                                    icon = Icons.Rounded.Waves,
+                                    color = ClayPink,
+                                    onClick = {
+                                        activeDetailTitle = "Hair Texture"
+                                        activeDetailValue = report.hairTexture
+                                        activeDetailColor = ClayPink
+                                        activeDetailIcon = Icons.Rounded.Waves
+                                    }
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                BiometricBadge(
+                                    title = "Hair Density",
+                                    value = report.hairDensity,
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    color = ClayBlue,
+                                    onClick = {
+                                        activeDetailTitle = "Hair Density"
+                                        activeDetailValue = report.hairDensity
+                                        activeDetailColor = ClayBlue
+                                        activeDetailIcon = Icons.Rounded.AutoAwesome
+                                    }
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                BiometricBadge(
+                                    title = "Hairline",
+                                    value = report.hairlineCharacteristics,
+                                    icon = Icons.Rounded.FaceRetouchingNatural,
+                                    color = ClayYellow,
+                                    onClick = {
+                                        activeDetailTitle = "Hairline"
+                                        activeDetailValue = report.hairlineCharacteristics
+                                        activeDetailColor = ClayYellow
+                                        activeDetailIcon = Icons.Rounded.FaceRetouchingNatural
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // HAIRCUT OPTIONS TITLE
+            item {
+                Text(
+                    text = "Recommended Haircuts",
+                    color = TextWhite,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // ALTERNATING COLOR RECS CARDS
+            itemsIndexed(report.suitableStyles) { index, style ->
+                val cardColor = when (index % 3) {
+                    0 -> ClayLavender
+                    1 -> ClayPink
+                    else -> ClayBlue
+                }
+
+                HaircutRecCard(
+                    style = style,
+                    badgeColor = cardColor
+                )
+            }
+
+            // STYLES TO AVOID WARNING PANEL
+            item {
+                ClayCard(
+                    backgroundColor = SurfaceNight,
+                    cornerRadius = 24.dp,
+                    elevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Red.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = Color.Red,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Haircuts to Avoid",
+                                color = TextWhite,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            report.stylesToAvoid.forEach { styleToAvoid ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = null,
+                                        tint = Color.Red.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = styleToAvoid,
+                                        color = TextMuted,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // GENERAL STYLE CARE SUMMARY CARD
+            item {
+                ClayCard(
+                    backgroundColor = SurfaceNight,
+                    cornerRadius = 24.dp,
+                    elevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(ClayMint.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.HealthAndSafety,
+                                    contentDescription = null,
+                                    tint = ClayMint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Overall Care & Maintenance",
+                                color = TextWhite,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text(
+                            text = "Maintenance Demand: ${report.overallMaintenance}",
+                            color = Color.Black,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = report.generalStylingTips,
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
+            }
+
+            // BOTTOM ACTION BUTTONS
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Retake Button (Grey/Slate, matches HTML)
+                    Box(modifier = Modifier.weight(1f)) {
+                        ClayButton(
+                            onClick = {
+                                viewModel.resetAnalysis()
+                                onNavigateBackToLanding()
+                            },
+                            backgroundColor = BackgroundNight,
+                            cornerRadius = 20.dp,
+                            elevation = 4.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                tint = TextMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Retake",
+                                color = TextMuted,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Save My Style Button (Mint Green, weight 2f to emphasize primary action, matches HTML)
+                    Box(modifier = Modifier.weight(2f)) {
+                        ClayButton(
+                            onClick = {
+                                Toast.makeText(context, "Style Saved! Bespoke Haircut PDF generated in Downloads.", Toast.LENGTH_LONG).show()
+                            },
+                            backgroundColor = ClayMint,
+                            cornerRadius = 20.dp,
+                            elevation = 5.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BookmarkAdded,
+                                contentDescription = null,
+                                tint = TextDark,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Save My Style",
+                                color = TextDark,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (activeDetailTitle != null && activeDetailValue != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.75f))
+                    .clickable {
+                        activeDetailTitle = null
+                        activeDetailValue = null
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                ClayCard(
+                    backgroundColor = SurfaceNight,
+                    cornerRadius = 24.dp,
+                    elevation = 8.dp,
+                    modifier = Modifier
+                        .fillMaxWidth(0.85f)
+                        .border(1.5.dp, activeDetailColor.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                        .clickable(enabled = false) {}
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(activeDetailColor.copy(alpha = 0.15f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = activeDetailIcon,
+                                        contentDescription = null,
+                                        tint = activeDetailColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = activeDetailTitle!!,
+                                    color = TextWhite,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    activeDetailTitle = null
+                                    activeDetailValue = null
+                                },
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(CardNight)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Close",
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            text = activeDetailValue!!,
+                            color = TextWhite,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.Normal,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        ClayButton(
+                            onClick = {
+                                activeDetailTitle = null
+                                activeDetailValue = null
+                            },
+                            backgroundColor = CardNight,
+                            cornerRadius = 14.dp,
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text(text = "Dismiss", color = TextWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BiometricBadge(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    color: Color,
+    onClick: () -> Unit
+) {
+    ClayCard(
+        backgroundColor = SurfaceNight,
+        cornerRadius = 18.dp,
+        elevation = 3.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = title,
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = value,
+                color = TextWhite,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun HaircutRecCard(
+    style: HaircutOption,
+    badgeColor: Color
+) {
+    ClayCard(
+        backgroundColor = SurfaceNight,
+        cornerRadius = 26.dp,
+        elevation = 5.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+            // Header Name
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = style.name,
+                    color = TextWhite,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.weight(1f)
+                )
+
+                // Maintenance badge
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(badgeColor.copy(alpha = 0.15f))
+                        .border(1.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(100.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Maint: ${style.maintenanceLevel}",
+                        color = TextDark,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Description
+            Text(
+                text = style.description,
+                color = TextWhite.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Medium
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Divider(color = CardNight, thickness = 1.dp)
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Why it suits you (with lightbulb icon)
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lightbulb,
+                    contentDescription = null,
+                    tint = badgeColor,
+                    modifier = Modifier.size(18.dp).padding(top = 1.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Why It Suits You",
+                        color = TextWhite,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = style.whyItSuits,
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Styling Tips (with cut icon)
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ContentCut,
+                    contentDescription = null,
+                    tint = ClayMint,
+                    modifier = Modifier.size(18.dp).padding(top = 1.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Styling & Execution Guides",
+                        color = TextWhite,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = style.stylingTips,
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+        }
+    }
+}

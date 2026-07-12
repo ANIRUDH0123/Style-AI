@@ -1,0 +1,1258 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint as AndroidPaint
+import android.graphics.RectF as AndroidRectF
+import android.graphics.LinearGradient as AndroidLinearGradient
+import android.graphics.Shader as AndroidShader
+import android.net.Uri
+import android.util.Log
+import android.widget.Toast
+import java.io.File
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.example.ui.components.ClayButton
+import com.example.ui.components.ClayCard
+import com.example.ui.components.ClaySelectableCard
+import com.example.ui.theme.*
+import com.example.ui.viewmodels.AnalysisUiState
+import com.example.ui.viewmodels.StyleViewModel
+import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.isGranted
+import com.google.accompanist.permissions.rememberPermissionState
+import com.google.accompanist.permissions.shouldShowRationale
+import kotlinx.coroutines.delay
+
+@Composable
+fun AnalysisScreen(
+    viewModel: StyleViewModel,
+    onNavigateBack: () -> Unit,
+    onNavigateToResults: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val answers by viewModel.answers.collectAsState()
+    val imageUri by viewModel.selectedImageUri.collectAsState()
+    val imageBitmap by viewModel.selectedImageBitmap.collectAsState()
+    val analysisState by viewModel.analysisState.collectAsState()
+
+    var currentStep by remember { mutableStateOf(1) }
+
+    // Photo picker launcher
+    val pickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.setImageUri(context, uri)
+        }
+    }
+
+    // Direct transition to results on success
+    LaunchedEffect(analysisState) {
+        if (analysisState is AnalysisUiState.Success) {
+            // Save local recommendation auto to history
+            viewModel.saveRecommendation(context, (analysisState as AnalysisUiState.Success).response)
+            onNavigateToResults()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(BackgroundNight)
+    ) {
+        if (analysisState is AnalysisUiState.Loading) {
+            ScanningScreen(imageBitmap = imageBitmap)
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                // APP BAR
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    ClayButton(
+                        onClick = {
+                            if (currentStep > 1) {
+                                currentStep--
+                            } else {
+                                onNavigateBack()
+                            }
+                        },
+                        backgroundColor = CardNight,
+                        cornerRadius = 14.dp,
+                        elevation = 3.dp,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowBack,
+                            contentDescription = "Back arrow",
+                            tint = TextWhite,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "Step $currentStep of 3",
+                        color = TextMuted,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    // Exit button
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close form",
+                            tint = TextMuted
+                        )
+                    }
+                }
+
+                // STEP PROGRESS HIGHLIGHT BAR
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .height(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(if (currentStep >= 1) ClayLavender else CardNight)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(if (currentStep >= 2) ClayPink else CardNight)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(if (currentStep >= 3) ClayBlue else CardNight)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // CURRENT STEP SCREENS WITH SMOOTH TRANSITIONS
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    when (currentStep) {
+                        1 -> StepImageUpload(
+                            imageBitmap = imageBitmap,
+                            onChoosePhoto = { pickerLauncher.launch("image/*") },
+                            onRemovePhoto = { viewModel.setImageBitmap(null) },
+                            onCapturePhoto = { viewModel.setImageBitmap(it) }
+                        )
+                        2 -> StepDetailsGenderAndType(
+                            answers = answers,
+                            onUpdate = { viewModel.updateAnswers(it) }
+                        )
+                        3 -> StepLifestyleAndVibe(
+                            answers = answers,
+                            onUpdate = { viewModel.updateAnswers(it) }
+                        )
+                    }
+                }
+
+                // BOTTOM ACTION AREA
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp)
+                ) {
+                    if (currentStep < 3) {
+                        ClayButton(
+                            onClick = {
+                                if (currentStep == 1 && imageBitmap == null) {
+                                    Toast.makeText(context, "Please upload or take a portrait photo to continue.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    currentStep++
+                                }
+                            },
+                            backgroundColor = if (currentStep == 1) ClayLavender else ClayPink,
+                            cornerRadius = 20.dp,
+                            elevation = 5.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Next Step",
+                                color = TextDark,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowForward,
+                                contentDescription = "Next arrow",
+                                tint = TextDark,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // Show API error if exists
+                            if (analysisState is AnalysisUiState.Error) {
+                                Text(
+                                    text = (analysisState as AnalysisUiState.Error).message,
+                                    color = Color.Red.copy(alpha = 0.9f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                                )
+                            }
+
+                            ClayButton(
+                                onClick = {
+                                    viewModel.analyzeHaircut(context)
+                                },
+                                backgroundColor = ClayMint,
+                                cornerRadius = 24.dp,
+                                elevation = 8.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "sparkle",
+                                    tint = TextDark,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Analyze My Style",
+                                    color = TextDark,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- STEP 1: IMAGE SELECTOR CONTAINER ---
+@OptIn(ExperimentalPermissionsApi::class)
+@Composable
+fun StepImageUpload(
+    imageBitmap: android.graphics.Bitmap?,
+    onChoosePhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
+    onCapturePhoto: (android.graphics.Bitmap) -> Unit
+) {
+    val context = LocalContext.current
+    var showCameraViewfinder by remember { mutableStateOf(false) }
+    val cameraPermissionState = rememberPermissionState(android.Manifest.permission.CAMERA)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Your Portrait Selfie",
+            color = TextWhite,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "AI will analyze your face shape, boundaries, density, and textures. Ensure good lighting.",
+            color = TextMuted,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            lineHeight = 18.sp
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        if (imageBitmap == null) {
+            if (showCameraViewfinder) {
+                // Header / title with Go Back action for viewfinder mode
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { showCameraViewfinder = false },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(CardNight)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowBack,
+                            contentDescription = "Go back",
+                            tint = TextWhite,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Live Camera Selfie",
+                        color = TextWhite,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (cameraPermissionState.status.isGranted) {
+                    CameraCaptureView(
+                        onImageCaptured = { bitmap ->
+                            onCapturePhoto(bitmap)
+                            showCameraViewfinder = false
+                        },
+                        onFallbackToGallery = {
+                            showCameraViewfinder = false
+                            onChoosePhoto()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    // Ask for permission screen
+                    ClayCard(
+                        backgroundColor = SurfaceNight,
+                        cornerRadius = 24.dp,
+                        elevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(24.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(CircleShape)
+                                    .background(ClayLavender.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CameraAlt,
+                                    contentDescription = null,
+                                    tint = ClayLavender,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = "Camera Permission Required",
+                                color = TextWhite,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "StyleAI utilizes the camera to inspect details of your face structure in real-time.",
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 16.sp
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+                            
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    ClayButton(
+                                        onClick = { cameraPermissionState.launchPermissionRequest() },
+                                        backgroundColor = ClayLavender,
+                                        cornerRadius = 14.dp,
+                                        elevation = 3.dp,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(text = "Grant Access", color = TextDark, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(1f)) {
+                                    ClayButton(
+                                        onClick = {
+                                            showCameraViewfinder = false
+                                            onChoosePhoto()
+                                        },
+                                        backgroundColor = CardNight,
+                                        cornerRadius = 14.dp,
+                                        elevation = 3.dp,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(text = "Upload File", color = TextWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Two beautiful action button sections: Take Photo, Upload Photo
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Section 1: Take Photo Card
+                    ClayCard(
+                        backgroundColor = SurfaceNight,
+                        cornerRadius = 24.dp,
+                        elevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCameraViewfinder = true }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(ClayLavender.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CameraAlt,
+                                    contentDescription = "Camera Icon",
+                                    tint = ClayLavender,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(18.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Take Photo",
+                                    color = TextWhite,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Access device camera to snap a fresh portrait selfie.",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // Section 2: Upload Photo Card
+                    ClayCard(
+                        backgroundColor = SurfaceNight,
+                        cornerRadius = 24.dp,
+                        elevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onChoosePhoto() }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(ClayPink.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudUpload,
+                                    contentDescription = "Upload Icon",
+                                    tint = ClayPink,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(18.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Upload Photo",
+                                    color = TextWhite,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Pick an existing high-quality photo from files or gallery.",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // Bottom spacing
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+        } else {
+            // Preview selected photo
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                ClayCard(
+                    backgroundColor = SurfaceNight,
+                    cornerRadius = 28.dp,
+                    elevation = 6.dp,
+                    modifier = Modifier
+                        .size(260.dp)
+                ) {
+                    Image(
+                        bitmap = imageBitmap.asImageBitmap(),
+                        contentDescription = "Selected Portrait Preview",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(24.dp))
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ClayButton(
+                        onClick = onChoosePhoto,
+                        backgroundColor = ClayLavender,
+                        cornerRadius = 16.dp,
+                        elevation = 4.dp
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = "Change photo",
+                            tint = TextDark,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Replace File",
+                            color = TextDark,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    ClayButton(
+                        onClick = onRemovePhoto,
+                        backgroundColor = CardNight,
+                        cornerRadius = 16.dp,
+                        elevation = 4.dp
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = "Delete photo",
+                            tint = Color.Red,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Delete",
+                            color = Color.Red,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalPermissionsApi::class)
+@Composable
+fun CameraCaptureView(
+    onImageCaptured: (android.graphics.Bitmap) -> Unit,
+    onFallbackToGallery: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    
+    var lensFacing by remember { mutableStateOf(CameraSelector.LENS_FACING_FRONT) }
+    val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
+    val imageCapture = remember { ImageCapture.Builder().build() }
+    
+    var hasCameraError by remember { mutableStateOf(false) }
+    
+    val executor = remember { ContextCompat.getMainExecutor(context) }
+
+    LaunchedEffect(lensFacing) {
+        hasCameraError = false
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(300.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(SurfaceNight)
+            .border(2.dp, CardNight, RoundedCornerShape(24.dp))
+    ) {
+        if (hasCameraError) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CloudUpload,
+                    contentDescription = "Upload option",
+                    tint = TextMuted,
+                    modifier = Modifier.size(44.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "No Camera Detected",
+                    color = TextWhite,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Please upload an existing photo from your gallery instead.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                ClayButton(
+                    onClick = onFallbackToGallery,
+                    backgroundColor = ClayLavender,
+                    cornerRadius = 14.dp,
+                    elevation = 3.dp
+                ) {
+                    Icon(imageVector = Icons.Rounded.CloudUpload, contentDescription = null, tint = TextDark, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "Choose Photo from Gallery", color = TextDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        } else {
+            // Camera Viewfinder
+            AndroidView(
+                factory = { ctx ->
+                    val previewView = PreviewView(ctx).apply {
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                    }
+                    cameraProviderFuture.addListener({
+                        try {
+                            val cameraProvider = cameraProviderFuture.get()
+                            val preview = Preview.Builder().build().also {
+                                it.setSurfaceProvider(previewView.surfaceProvider)
+                            }
+                            
+                            val cameraSelector = CameraSelector.Builder()
+                                .requireLensFacing(lensFacing)
+                                .build()
+                                
+                            cameraProvider.unbindAll()
+                            cameraProvider.bindToLifecycle(
+                                lifecycleOwner,
+                                cameraSelector,
+                                preview,
+                                imageCapture
+                            )
+                        } catch (exc: Exception) {
+                            Log.e("CameraCaptureView", "Camera binding failed", exc)
+                            hasCameraError = true
+                        }
+                    }, executor)
+                    previewView
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // Centered Face Oval Outline and Focus ticks
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val rx = size.width * 0.32f
+                val ry = size.height * 0.38f
+
+                // Draw oval outline
+                drawOval(
+                    color = Color.White.copy(alpha = 0.5f),
+                    topLeft = Offset(cx - rx, cy - ry),
+                    size = Size(rx * 2, ry * 2),
+                    style = Stroke(
+                        width = 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(15f, 10f), 0f
+                        )
+                    )
+                )
+
+                // Corner target bracket ticks
+                val tickLen = 16.dp.toPx()
+                val tickStroke = 3.dp.toPx()
+                val margin = 14.dp.toPx()
+                
+                // Top-Left
+                drawLine(Color.White, Offset(margin, margin), Offset(margin + tickLen, margin), tickStroke)
+                drawLine(Color.White, Offset(margin, margin), Offset(margin, margin + tickLen), tickStroke)
+                
+                // Top-Right
+                drawLine(Color.White, Offset(size.width - margin, margin), Offset(size.width - margin - tickLen, margin), tickStroke)
+                drawLine(Color.White, Offset(size.width - margin, margin), Offset(size.width - margin, margin + tickLen), tickStroke)
+
+                // Bottom-Left
+                drawLine(Color.White, Offset(margin, size.height - margin), Offset(margin + tickLen, size.height - margin), tickStroke)
+                drawLine(Color.White, Offset(margin, size.height - margin), Offset(margin, size.height - margin - tickLen), tickStroke)
+
+                // Bottom-Right
+                drawLine(Color.White, Offset(size.width - margin, size.height - margin), Offset(size.width - margin - tickLen, size.height - margin), tickStroke)
+                drawLine(Color.White, Offset(size.width - margin, size.height - margin), Offset(size.width - margin, size.height - margin - tickLen), tickStroke)
+            }
+
+            // Small Floating guideline label
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "Align Face Inside Oval Guide",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Shutter & Controls Row at the Bottom of Viewfinder
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f))
+                        )
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Flip Camera Button
+                IconButton(
+                    onClick = {
+                        lensFacing = if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
+                            CameraSelector.LENS_FACING_BACK
+                        } else {
+                            CameraSelector.LENS_FACING_FRONT
+                        }
+                    },
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.4f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Cameraswitch,
+                        contentDescription = "Flip Camera",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                // Main Capture Button
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable {
+                            val photoFile = File(context.cacheDir, "temp_selfie_${System.currentTimeMillis()}.jpg")
+                            val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
+                            
+                            imageCapture.takePicture(
+                                outputOptions,
+                                executor,
+                                object : ImageCapture.OnImageSavedCallback {
+                                    override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                                        val bitmap = BitmapFactory.decodeFile(photoFile.absolutePath)
+                                        if (bitmap != null) {
+                                            onImageCaptured(bitmap)
+                                        } else {
+                                            hasCameraError = true
+                                        }
+                                        try { photoFile.delete() } catch (e: Exception) {}
+                                    }
+
+                                    override fun onError(exception: ImageCaptureException) {
+                                        Log.e("CameraCaptureView", "Error taking photo", exception)
+                                        hasCameraError = true
+                                    }
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, Color.Black, CircleShape)
+                            .background(Color.White)
+                    )
+                }
+
+                // Spacer of same size to keep the shutter button perfectly centered
+                Box(modifier = Modifier.size(38.dp))
+            }
+        }
+    }
+}
+
+// Face simulator function removed to prioritize genuine photos.
+
+// --- STEP 2: GENDER AND HAIR TYPE ---
+@Composable
+fun StepDetailsGenderAndType(
+    answers: com.example.data.models.UserAnswers,
+    onUpdate: ((com.example.data.models.UserAnswers) -> com.example.data.models.UserAnswers) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        Text(
+            text = "Tell us about yourself",
+            color = TextWhite,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Gender Question
+        Column {
+            Text(
+                text = "1. Styling Target",
+                color = TextWhite,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val targets = listOf("Male", "Female", "Other")
+                targets.forEach { target ->
+                    val isSelected = answers.gender == target
+                    Box(modifier = Modifier.weight(1f)) {
+                        ClaySelectableCard(
+                            selected = isSelected,
+                            selectedColor = ClayLavender,
+                            unselectedColor = SurfaceNight,
+                            onClick = { onUpdate { it.copy(gender = target) } },
+                            modifier = Modifier.fillMaxWidth().height(60.dp)
+                        ) {
+                            Text(
+                                text = target,
+                                color = if (isSelected) TextDark else TextWhite,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hair Type Question
+        Column {
+            Text(
+                text = "2. Hair Texture / Type",
+                color = TextWhite,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            val textures = listOf("Straight", "Wavy", "Curly", "Coily")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                textures.chunked(2).forEach { rowTextures ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowTextures.forEach { texture ->
+                            val isSelected = answers.hairType == texture
+                            Box(modifier = Modifier.weight(1f)) {
+                                ClaySelectableCard(
+                                    selected = isSelected,
+                                    selectedColor = ClayPink,
+                                    unselectedColor = SurfaceNight,
+                                    onClick = { onUpdate { it.copy(hairType = texture) } },
+                                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                                ) {
+                                    Text(
+                                        text = texture,
+                                        color = if (isSelected) TextDark else TextWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- STEP 3: LENGTH, LIFESTYLE, VIBE ---
+@Composable
+fun StepLifestyleAndVibe(
+    answers: com.example.data.models.UserAnswers,
+    onUpdate: ((com.example.data.models.UserAnswers) -> com.example.data.models.UserAnswers) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        Text(
+            text = "Fine tune details",
+            color = TextWhite,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Hair Length preference
+        Column {
+            Text(
+                text = "3. Desired Hair Length",
+                color = TextWhite,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val lengths = listOf("Short", "Medium", "Long")
+                lengths.forEach { len ->
+                    val isSelected = answers.hairLength == len
+                    Box(modifier = Modifier.weight(1f)) {
+                        ClaySelectableCard(
+                            selected = isSelected,
+                            selectedColor = ClayBlue,
+                            unselectedColor = SurfaceNight,
+                            onClick = { onUpdate { it.copy(hairLength = len) } },
+                            modifier = Modifier.fillMaxWidth().height(54.dp)
+                        ) {
+                            Text(
+                                text = len,
+                                color = if (isSelected) TextDark else TextWhite,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Lifestyle Question
+        Column {
+            Text(
+                text = "4. Daily Lifestyle Theme",
+                color = TextWhite,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            val lifestyles = listOf("Professional", "Casual", "Trendy", "Low maintenance")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                lifestyles.chunked(2).forEach { rowStyles ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowStyles.forEach { style ->
+                            val isSelected = answers.lifestyle == style
+                            Box(modifier = Modifier.weight(1f)) {
+                                ClaySelectableCard(
+                                    selected = isSelected,
+                                    selectedColor = ClayYellow,
+                                    unselectedColor = SurfaceNight,
+                                    onClick = { onUpdate { it.copy(lifestyle = style) } },
+                                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                                ) {
+                                    Text(
+                                        text = style,
+                                        color = if (isSelected) TextDark else TextWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Style preference
+        Column {
+            Text(
+                text = "5. Preferred Style Vibe",
+                color = TextWhite,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            val vibes = listOf("Classic", "Modern", "Bold", "Experimental")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                vibes.chunked(2).forEach { rowStyles ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowStyles.forEach { style ->
+                            val isSelected = answers.preferredStyle == style
+                            Box(modifier = Modifier.weight(1f)) {
+                                ClaySelectableCard(
+                                    selected = isSelected,
+                                    selectedColor = ClayMint,
+                                    unselectedColor = SurfaceNight,
+                                    onClick = { onUpdate { it.copy(preferredStyle = style) } },
+                                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                                ) {
+                                    Text(
+                                        text = style,
+                                        color = if (isSelected) TextDark else TextWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- SCANNING HOLOGRAM SCREEN (STEP 3: ACTIVE LOADING) ---
+@Composable
+fun ScanningScreen(imageBitmap: android.graphics.Bitmap?) {
+    // Holographic sweep scanning line animation
+    val infiniteTransition = rememberInfiniteTransition(label = "laser_sweep")
+    val sweepFraction by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "laser_y"
+    )
+
+    // Animated loader logs
+    var logIndex by remember { mutableStateOf(0) }
+    val logs = listOf(
+        "Scanning facial symmetry...",
+        "Identifying face shape dimensions...",
+        "Evaluating hairline parameters...",
+        "Assessing hair density ratios...",
+        "Cross-referencing lifestyle profile...",
+        "Generating customized styles..."
+    )
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2400)
+            logIndex = (logIndex + 1) % logs.size
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BackgroundNight)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "AI Hair Scanning...",
+            color = TextWhite,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Black,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        // Hologram Image scanning preview
+        Box(
+            modifier = Modifier
+                .size(240.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .border(2.dp, ClayMint, RoundedCornerShape(28.dp))
+        ) {
+            if (imageBitmap != null) {
+                Image(
+                    bitmap = imageBitmap.asImageBitmap(),
+                    contentDescription = "Active scanning portrait",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            // Draw image content
+                            drawContent()
+
+                            // Draw glowing green scanning laser line
+                            val laserY = size.height * sweepFraction
+                            drawLine(
+                                color = ClayMint,
+                                start = Offset(0f, laserY),
+                                end = Offset(size.width, laserY),
+                                strokeWidth = 5.dp.toPx()
+                            )
+
+                            // Draw ambient neon gradient wash under laser
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(ClayMint.copy(alpha = 0.15f), Color.Transparent),
+                                    startY = laserY,
+                                    endY = laserY + 60.dp.toPx()
+                                ),
+                                topLeft = Offset(0f, laserY),
+                                size = size
+                            )
+                        }
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize().background(SurfaceNight),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Face,
+                        contentDescription = null,
+                        tint = ClayMint,
+                        modifier = Modifier.size(54.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(36.dp))
+
+        // Rotating loading status
+        CircularProgressIndicator(
+            color = Color.Black,
+            strokeWidth = 4.dp,
+            modifier = Modifier.size(40.dp)
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // Dynamic scanner log
+        Text(
+            text = logs[logIndex],
+            color = Color.Black,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = "Using Gemini AI with visual recognition",
+            color = TextMuted,
+            fontSize = 11.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
